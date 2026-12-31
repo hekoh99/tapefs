@@ -1,0 +1,62 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "codec/demodulator.hpp"
+#include "codec/parameters.hpp"
+
+namespace tapefs::codec {
+enum class RecoveryEventKind {
+    FrameStart,
+    Bit,
+    SignalLost,
+};
+
+struct RecoveryEvent {
+    RecoveryEventKind kind;
+    std::uint8_t bit = 0;
+};
+
+// Signal state only: the caller decides when the protocol frame is complete.
+class Synchronizer {
+public:
+    Synchronizer(
+        std::span<const std::uint8_t> synchronizationBits,
+        unsigned sampleRateHz,
+        const SignalParameters& parameters = {}
+    );
+
+    // Observations must arrive in contiguous hop order from the demodulator.
+    std::optional<RecoveryEvent> feed(const SignalObservation& observation);
+
+    // The coordinator calls this after Protocol reports a complete frame.
+    void finishFrame();
+    void reset();
+
+private:
+    std::size_t bitWindowOffset(std::size_t bitIndex) const;
+    std::optional<double> matchPrefix() const;
+
+    void alignFrame(
+        std::size_t windowIndex,
+        double quality
+    );
+
+    std::vector<std::uint8_t> synchronizationBits_;
+    std::vector<std::size_t> prefixOffsets_;
+    double windowsPerBit_;
+
+    std::deque<SignalObservation> observations_;
+    bool isAligned_ = false;
+    std::size_t frameStartWindow_ = 0;
+    std::size_t nextBitWindow_ = 0;
+    std::size_t refinementEndWindow_ = 0;
+    std::size_t bitsRecovered_ = 0;
+    double prefixQuality_ = 0;
+};
+}

@@ -1,0 +1,59 @@
+# clang-format 23+ supports argument-count-based wrapping.
+BasedOnStyle: LLVM
+Standard: c++20
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+PointerAlignment: Left
+DerivePointerAlignment: false
+NamespaceIndentation: None
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortLambdasOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortEnumsOnASingleLine: false
+InsertBraces: true
+SeparateDefinitionBlocks: Always
+# Preserve reviewed logical boundaries; the formatter cannot infer every required gap.
+EmptyLineBeforeAccessModifier: Always
+EmptyLineAfterAccessModifier: Never
+MaxEmptyLinesToKeep: 1
+KeepEmptyLines:
+  AtStartOfBlock: false
+  AtStartOfFile: false
+  AtEndOfFile: false
+WrapNamespaceBodyWithEmptyLines: Never
+BreakBeforeBinaryOperators: NonAssignment
+AlignAfterOpenBracket: false
+BreakAfterOpenBracketFunction: true
+BreakBeforeCloseBracketFunction: true
+BreakAfterOpenBracketBracedList: true
+BreakBeforeCloseBracketBracedList: true
+PackArguments:
+  BinPack: UseBreakAfter
+  BreakAfter: 2
+PackParameters:
+  BinPack: UseBreakAfter
+  BreakAfter: 1
+PackConstructorInitializers: Never
+BinPackLongBracedList: false
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^<(portaudio|sndfile)\.h>$'
+    Priority: 2
+  - Regex: '^<'
+    Priority: 1
+  - Regex: '^"'
+    Priority: 3
+FixNamespaceComments: false
+AlignOperands: DontAlign
+BreakTemplateDeclarations: Yes
+IncludeIsMainRegex: '$'
+BreakBinaryOperations:
+  Default: Never
+  PerOperator:
+    - Operators: ['&&', '||']
+      Style: OnePerLine
+      MinChainLength: 3
