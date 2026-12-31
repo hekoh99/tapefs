@@ -12,7 +12,7 @@ std::size_t transmissionSampleCount(
     unsigned sampleRateHz,
     const SignalParameters& parameters
 ) {
-    validateParameters(parameters, sampleRateHz);
+    validateModulationParameters(parameters, sampleRateHz);
 
     const auto samplesPerBit = sampleCount(parameters.bitDurationSeconds, sampleRateHz);
     const auto leadingSamples = sampleCount(parameters.leadingSilenceSeconds, sampleRateHz);

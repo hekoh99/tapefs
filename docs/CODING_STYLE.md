@@ -251,16 +251,6 @@ Prefer early returns to unnecessary nesting. Avoid nested ternary expressions.
 
 ## **5. Object Creation and Initialization**
 
-When creating an object with multiple constructor arguments, place each argument on a separate line, regardless of the total line length.
-
-```cpp
-StreamingDecoder decoder(
-    sampleRate,
-    frameSize,
-    detectionThreshold
-);
-```
-
 Initialize structures using one field per line. Prefer designated initializers for aggregate types where applicable.
 
 ```cpp
@@ -287,7 +277,7 @@ Apply the same multiline formatting to collection initializers and constructor m
 
 ## **6. Function Declarations and Calls**
 
-Place each parameter or argument on a separate line when a function has three or more parameters or when the expression exceeds the line length limit.
+Format function declarations, definitions, constructor calls, and function calls across multiple lines when they have three or more parameters or arguments, or exceed the line length limit. Break immediately after the opening parenthesis, place each parameter or argument on its own indented line, and place the closing parenthesis on a separate line aligned with the start of the declaration or call. Apply the same rules to nested calls.
 
 ```cpp
 DecodeResult decodeFrame(
@@ -355,13 +345,21 @@ private:
 - Use `#pragma once` in header files.
 - Group includes by standard library, external library, and project headers, with the corresponding header first in source files.
 - Include dependencies explicitly.
-- Use `tapefs` as the root namespace and consistent sub-namespaces for modules.
-- Qualify standard library and cross-module names explicitly; do not use `using namespace` directives.
-- Keep source-file-local functions, types, and constants in anonymous namespaces.
 - Write comments when they clarify non-obvious behavior, constraints, or design decisions.
 - Remove unused and commented-out code.
 
-## **10. Formatting Enforcement**
+## **10. Namespaces**
+
+- Qualify standard library and cross-module names explicitly; do not use `using namespace` directives.
+
+- Use `tapefs` as the root namespace.
+- Use one nested namespace for each module, such as `tapefs::audio`, `tapefs::codec`, and `tapefs::protocol`.
+- Keep internal declarations shared by a module's source files in that module's namespace. A named namespace used only to label implementation details does not make declarations private and should not be added.
+- Introduce additional named namespaces only when a distinct naming scope is required for a reason other than labeling implementation details.
+- Use anonymous namespaces for functions, types, and constants used exclusively within a single source file.
+- Keep internal headers and dependencies within their owning module; namespace membership alone does not enforce a module boundary.
+
+## **11. Formatting Enforcement**
 
 - Use `clang-format` to maintain consistent formatting.
 - Use `clang-tidy` to enforce applicable naming and code quality rules.

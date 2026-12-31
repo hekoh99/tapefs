@@ -116,7 +116,7 @@ void requireRoundTrip(
     };
 
     require(frames == expectedFrames, "Round-trip/chunk mismatch");
-    require(!decoder.isReceiving() && decoder.framesDecoded() == 1, "Completion state mismatch");
+    require(!decoder.isReceiving(), "Completion state mismatch");
     require(decoder.feed({}).empty(), "Empty input repeated a frame");
 }
 
@@ -309,7 +309,7 @@ void testIncompleteFrame() {
     );
 
     require(partialFrames.empty(), "Incomplete byte emitted");
-    require(decoder.isReceiving() && decoder.framesDecoded() == 0, "Incomplete frame state");
+    require(decoder.isReceiving(), "Incomplete frame state");
 
     // Completion requires neither the trailing silence nor an explicit EOF/flush.
     const auto remainingBits = frame.subspan(prefixSizeSamples + symbolSizeSamples, 7 * 4800);
@@ -328,7 +328,7 @@ void testIncompleteFrame() {
 
     decoder.reset();
 
-    require(!decoder.isReceiving() && decoder.framesDecoded() == 0, "Reset state");
+    require(!decoder.isReceiving(), "Reset state");
 }
 
 void testRepeatedFrames() {

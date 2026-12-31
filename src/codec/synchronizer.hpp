@@ -12,7 +12,7 @@
 
 namespace tapefs::codec {
 enum class RecoveryEventKind {
-    FrameStart,
+    SyncDetected,
     Bit,
     SignalLost,
 };
@@ -35,10 +35,13 @@ public:
     std::optional<RecoveryEvent> feed(const SignalObservation& observation);
 
     // The coordinator calls this after Protocol reports a complete frame.
+    // Preserve observation continuity across frames in the same stream.
     void finishFrame();
+    // Start a new stream and clear observation index tracking.
     void reset();
 
 private:
+    void clearAlignment();
     std::size_t bitWindowOffset(std::size_t bitIndex) const;
     std::optional<double> matchPrefix() const;
 
@@ -49,9 +52,10 @@ private:
 
     std::vector<std::uint8_t> synchronizationBits_;
     std::vector<std::size_t> prefixOffsets_;
-    double windowsPerBit_;
+    double windowsPerBit_ = 0;
 
     std::deque<SignalObservation> observations_;
+    std::optional<std::size_t> previousWindow_;
     bool isAligned_ = false;
     std::size_t frameStartWindow_ = 0;
     std::size_t nextBitWindow_ = 0;

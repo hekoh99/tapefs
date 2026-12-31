@@ -58,8 +58,6 @@ std::optional<std::vector<std::uint8_t>> FrameReceiver::beginFrame() {
     abortFrame();
 
     if (payloadSizeBytes_ == 0) {
-        ++framesDecoded_;
-
         return std::vector<std::uint8_t>{};
     }
 
@@ -91,7 +89,6 @@ std::optional<std::vector<std::uint8_t>> FrameReceiver::receiveBit(std::uint8_t 
     }
 
     isReceiving_ = false;
-    ++framesDecoded_;
 
     return std::move(payload_);
 }
@@ -102,16 +99,8 @@ void FrameReceiver::abortFrame() {
     isReceiving_ = false;
 }
 
-void FrameReceiver::reset() {
-    abortFrame();
-    framesDecoded_ = 0;
-}
-
 bool FrameReceiver::isReceiving() const noexcept {
     return isReceiving_;
 }
 
-std::size_t FrameReceiver::framesDecoded() const noexcept {
-    return framesDecoded_;
-}
 }

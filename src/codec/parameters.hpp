@@ -16,7 +16,6 @@ struct SignalParameters {
     double minimumPower = 1e-8;
     double minimumBandFraction = 0.5;
     double minimumToneRatio = 2;
-    double powerEpsilon = 1e-15;
 };
 
 std::size_t sampleCount(
@@ -24,7 +23,16 @@ std::size_t sampleCount(
     unsigned sampleRateHz
 );
 
-void validateParameters(
+void validateModulationParameters(
+    const SignalParameters& parameters,
+    unsigned sampleRateHz
+);
+void validateDemodulationParameters(
+    const SignalParameters& parameters,
+    unsigned sampleRateHz
+);
+
+void validateSynchronizationParameters(
     const SignalParameters& parameters,
     unsigned sampleRateHz
 );

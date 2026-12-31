@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <deque>
 #include <span>
@@ -32,10 +33,9 @@ private:
     std::size_t windowSizeSamples_ = 0;
     std::size_t hopSizeSamples_ = 0;
     std::size_t windowsSeen_ = 0;
-    std::size_t zeroBandBinCount_ = 0;
     std::deque<float> samples_;
     std::vector<double> hannWeights_;
     std::vector<double> windowedSamples_;
-    std::vector<double> coefficients_;
+    std::array<std::vector<double>, 2> bandCoefficients_;
 };
 }

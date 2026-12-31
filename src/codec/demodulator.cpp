@@ -3,51 +3,101 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
+#include <span>
+#include <stdexcept>
+#include <vector>
 
 namespace tapefs::codec {
+namespace {
+constexpr double powerEpsilon = 1e-15;
+
+std::vector<double> calculateHannWeights(std::size_t windowSize) {
+    std::vector<double> weights;
+
+    weights.reserve(windowSize);
+
+    for (std::size_t index = 0; index < windowSize; ++index) {
+        const double phase = 2 * std::numbers::pi * static_cast<double>(index)
+            / static_cast<double>(windowSize - 1);
+
+        weights.push_back(0.5 - 0.5 * std::cos(phase));
+    }
+
+    return weights;
+}
+
+std::vector<double> calculateBandCoefficients(
+    double centerHz,
+    double tolerance,
+    unsigned sampleRateHz,
+    std::size_t windowSize
+) {
+    std::vector<double> coefficients;
+
+    const double lowHz = centerHz * (1 - tolerance);
+    const double highHz = centerHz * (1 + tolerance);
+
+    for (std::size_t bin = 1; bin <= windowSize / 2; ++bin) {
+        const double frequencyHz =
+            static_cast<double>(bin) * sampleRateHz / static_cast<double>(windowSize);
+
+        if (frequencyHz >= lowHz && frequencyHz <= highHz) {
+            const double phase = 2 * std::numbers::pi * static_cast<double>(bin)
+                / static_cast<double>(windowSize);
+
+            coefficients.push_back(2 * std::cos(phase));
+        }
+    }
+
+    if (coefficients.empty()) {
+        throw std::invalid_argument("Frequency band contains no analysis bins");
+    }
+
+    return coefficients;
+}
+
+double calculateGoertzelPower(std::span<const double> samples, double coefficient) {
+    double previous = 0;
+    double previousTwo = 0;
+
+    for (double sample : samples) {
+        const double next = sample + coefficient * previous - previousTwo;
+
+        previousTwo = previous;
+        previous = next;
+    }
+
+    return previous * previous + previousTwo * previousTwo
+        - coefficient * previous * previousTwo;
+}
+}
 Demodulator::Demodulator(
     unsigned sampleRateHz,
     const SignalParameters& parameters
 )
     : parameters_(parameters) {
-    validateParameters(parameters, sampleRateHz);
+    validateDemodulationParameters(parameters, sampleRateHz);
 
     windowSizeSamples_ = sampleCount(parameters.windowDurationSeconds, sampleRateHz);
     hopSizeSamples_ = sampleCount(parameters.hopDurationSeconds, sampleRateHz);
     windowedSamples_.resize(windowSizeSamples_);
 
-    for (std::size_t sampleIndex = 0; sampleIndex < windowSizeSamples_; ++sampleIndex) {
-        const double phase = 2 * std::numbers::pi * static_cast<double>(sampleIndex)
-            / static_cast<double>(windowSizeSamples_ - 1);
-
-        hannWeights_.push_back(0.5 - 0.5 * std::cos(phase));
-    }
+    hannWeights_ = calculateHannWeights(windowSizeSamples_);
 
     const std::array frequencies{
         parameters.zeroFrequencyHz,
         parameters.oneFrequencyHz,
     };
 
-    for (double centerHz : frequencies) {
-        const double lowHz = centerHz * (1 - parameters.bandTolerance);
-        const double highHz = centerHz * (1 + parameters.bandTolerance);
-
-        for (std::size_t bin = 1; bin <= windowSizeSamples_ / 2; ++bin) {
-            const double frequencyHz =
-                static_cast<double>(bin) * sampleRateHz / static_cast<double>(windowSizeSamples_);
-
-            if (frequencyHz >= lowHz && frequencyHz <= highHz) {
-                const double phase = 2 * std::numbers::pi * static_cast<double>(bin)
-                    / static_cast<double>(windowSizeSamples_);
-
-                coefficients_.push_back(2 * std::cos(phase));
-            }
-        }
-
-        if (centerHz == parameters.zeroFrequencyHz) {
-            zeroBandBinCount_ = coefficients_.size();
-        }
+    for (std::size_t band = 0; band < frequencies.size(); ++band) {
+        bandCoefficients_[band] = calculateBandCoefficients(
+            frequencies[band],
+            parameters.bandTolerance,
+            sampleRateHz,
+            windowSizeSamples_
+        );
     }
 }
 
@@ -104,39 +154,27 @@ SignalObservation Demodulator::analyzeWindow() {
 
     std::array<double, 2> bandPowers{};
 
-    for (std::size_t bin = 0; bin < coefficients_.size(); ++bin) {
-        const double coefficient = coefficients_[bin];
-        double previous = 0;
-        double previousTwo = 0;
+    for (std::size_t band = 0; band < bandCoefficients_.size(); ++band) {
+        for (double coefficient : bandCoefficients_[band]) {
+            const double power = calculateGoertzelPower(windowedSamples_, coefficient);
 
-        for (double sample : windowedSamples_) {
-            const double next = sample + coefficient * previous - previousTwo;
-
-            previousTwo = previous;
-            previous = next;
+            bandPowers[band] += std::max(0.0, power);
         }
-
-        const double power =
-            previous * previous + previousTwo * previousTwo - coefficient * previous * previousTwo;
-
-        const std::size_t bandIndex = bin < zeroBandBinCount_ ? 0 : 1;
-
-        bandPowers[bandIndex] += std::max(0.0, power);
     }
 
     const double zeroPower = bandPowers[0];
     const double onePower = bandPowers[1];
     const double bandPower = zeroPower + onePower;
     const double toneRatio =
-        std::max(zeroPower, onePower) / (std::min(zeroPower, onePower) + parameters_.powerEpsilon);
+        std::max(zeroPower, onePower) / (std::min(zeroPower, onePower) + powerEpsilon);
 
     const bool isValid =
-        bandPower / (totalPower + parameters_.powerEpsilon) > parameters_.minimumBandFraction
+        bandPower / (totalPower + powerEpsilon) > parameters_.minimumBandFraction
         && toneRatio > parameters_.minimumToneRatio;
 
     return {
         .windowIndex = windowsSeen_,
-        .score = (onePower - zeroPower) / (bandPower + parameters_.powerEpsilon),
+        .score = (onePower - zeroPower) / (bandPower + powerEpsilon),
         .isValid = isValid,
     };
 }

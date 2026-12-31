@@ -29,7 +29,7 @@ void handleStop(int) {
 struct Options {
     bool isLive = false;
     std::string_view wavPath;
-    std::size_t payloadSizeBytes = tapefs::protocol::defaultPayloadSizeBytes;
+    std::size_t payloadSizeBytes = 11;
 };
 
 std::optional<Options> parseOptions(std::span<char*> arguments) {
@@ -71,7 +71,7 @@ std::optional<Options> parseOptions(std::span<char*> arguments) {
     return options;
 }
 
-void decodeSamples(
+std::size_t decodeSamples(
     tapefs::devsupport::FrameDecoder& decoder,
     std::span<const float> samples
 ) {
@@ -82,6 +82,8 @@ void decodeSamples(
         tapefs::devsupport::printBytes(frame);
         std::cout.flush();
     }
+
+    return frames.size();
 }
 
 void decodeLive(std::size_t payloadSizeBytes) {
@@ -120,11 +122,12 @@ bool decodeWav(const Options& options) {
     };
 
     std::array<float, 1024> samples{};
+    std::size_t framesDecoded = 0;
 
     while (const auto sampleCount = reader.read(samples)) {
         const auto chunk = std::span(samples).first(sampleCount);
 
-        decodeSamples(decoder, chunk);
+        framesDecoded += decodeSamples(decoder, chunk);
     }
 
     if (decoder.isReceiving()) {
@@ -133,7 +136,7 @@ bool decodeWav(const Options& options) {
         return false;
     }
 
-    if (decoder.framesDecoded() == 0) {
+    if (framesDecoded == 0) {
         std::cerr << "No complete frame found\n";
 
         return false;

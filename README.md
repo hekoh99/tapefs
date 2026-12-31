@@ -43,10 +43,12 @@ C/C++ and CMake Tools extensions. The workspace settings connect IntelliSense
 to CMake and `build/compile_commands.json`, so it uses the same C++20 flags and
 PortAudio include paths as the build. CMake configures automatically on opening.
 
-The fallback settings target Apple Silicon macOS with Apple Clang at
-`/usr/bin/clang++` and Homebrew headers in `/opt/homebrew/include`. Adjust these
-settings for other platforms. Standard library headers come from the compiler;
-do not add paths to individual C++ standard library headers manually.
+The compiler and platform are detected locally, and CMake supplies dependency
+include paths. Install the dependencies listed above on each machine and select
+a local compiler kit if CMake Tools prompts you. Build directories contain
+machine-specific paths, so configure a fresh build directory on each machine.
+Standard library headers come from the compiler; do not add paths to individual
+C++ standard library headers manually.
 
 If existing errors remain after opening this folder, run **CMake: Configure**,
 then **C/C++: Reset IntelliSense Database** from the Command Palette. If needed,
@@ -129,15 +131,15 @@ The bit boundary uses `std::span<const std::uint8_t>` and
 3. `codec::Demodulator::feed(samples)` retains PCM across chunks and returns
    `SignalObservation` values: hop index, signed tone score and validity.
 4. `codec::Synchronizer::feed(observation)` accepts the Protocol-supplied prefix
-   and returns frame-start, recovered-bit or signal-loss events. Feed observations
-   in contiguous hop order. It ranks nearby prefix alignments before recovering bits.
-5. `protocol::FrameReceiver` begins reception on frame-start, assembles recovered
+   and returns synchronization-detected, recovered-bit or signal-loss events.
+   Observations must be in contiguous hop order; a discontinuity resets alignment. It ranks nearby prefix alignments before recovering bits.
+5. `protocol::FrameReceiver` begins reception on synchronization detection, assembles recovered
    bits, aborts on signal loss, and returns a payload once its configured size is complete.
    The caller then invokes `Synchronizer::finishFrame()` to resume prefix detection.
 
 `devsupport::FrameDecoder` is a thin development adapter for these steps. Its
 `feed()` returns completed frames once, `isReceiving()` delegates to Protocol,
-`framesDecoded()` counts completions, and `reset()` resets all three components.
+and `reset()` resets all three components. Callers can count the returned frames.
 No combined decoder class exists in the Codec module.
 
 Protocol owns frame structure and the synchronization sequence. Codec owns

@@ -48,7 +48,7 @@ std::vector<std::vector<std::uint8_t>> FrameDecoder::feed(std::span<const float>
         std::optional<std::vector<std::uint8_t>> completed;
 
         switch (event->kind) {
-        case tapefs::codec::RecoveryEventKind::FrameStart:
+        case tapefs::codec::RecoveryEventKind::SyncDetected:
             completed = receiver_.beginFrame();
             break;
 
@@ -74,14 +74,11 @@ std::vector<std::vector<std::uint8_t>> FrameDecoder::feed(std::span<const float>
 void FrameDecoder::reset() {
     demodulator_.reset();
     synchronizer_.reset();
-    receiver_.reset();
+    receiver_.abortFrame();
 }
 
 bool FrameDecoder::isReceiving() const noexcept {
     return receiver_.isReceiving();
 }
 
-std::size_t FrameDecoder::framesDecoded() const noexcept {
-    return receiver_.framesDecoded();
-}
 }

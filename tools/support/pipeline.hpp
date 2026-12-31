@@ -31,7 +31,6 @@ public:
     void reset();
 
     bool isReceiving() const noexcept;
-    std::size_t framesDecoded() const noexcept;
 
 private:
     tapefs::codec::Demodulator demodulator_;

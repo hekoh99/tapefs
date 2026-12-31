@@ -92,7 +92,7 @@ void testBitRecovery(
                 continue;
             }
 
-            if (event->kind == tapefs::codec::RecoveryEventKind::FrameStart) {
+            if (event->kind == tapefs::codec::RecoveryEventKind::SyncDetected) {
                 ++starts;
             } else if (event->kind == tapefs::codec::RecoveryEventKind::Bit) {
                 recovered.push_back(event->bit);

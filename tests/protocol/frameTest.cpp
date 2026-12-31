@@ -41,18 +41,14 @@ void testFrames() {
     }
 
     require(!receiver.isReceiving());
-    require(receiver.framesDecoded() == 1);
 
     receiver.beginFrame();
     receiver.receiveBit(1);
     receiver.abortFrame();
 
     require(!receiver.isReceiving());
-    require(receiver.framesDecoded() == 1);
 
-    receiver.reset();
 
-    require(receiver.framesDecoded() == 0);
 }
 
 void testEmptyAndInvalid() {
@@ -61,7 +57,6 @@ void testEmptyAndInvalid() {
 
     require(completed && completed->empty());
     require(!empty.isReceiving());
-    require(empty.framesDecoded() == 1);
 
     tapefs::protocol::FrameReceiver receiver(1);
 

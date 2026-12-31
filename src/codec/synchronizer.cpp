@@ -1,25 +1,37 @@
 #include "codec/synchronizer.hpp"
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <optional>
+#include <span>
 #include <stdexcept>
 
 namespace tapefs::codec {
+namespace {
+std::size_t checkedAdd(std::size_t left, std::size_t right) {
+    if (right > std::numeric_limits<std::size_t>::max() - left) {
+        throw std::length_error("Synchronization index exceeds supported range");
+    }
+
+    return left + right;
+}
+}
+
 Synchronizer::Synchronizer(
     std::span<const std::uint8_t> synchronizationBits,
     unsigned sampleRateHz,
     const SignalParameters& parameters
 )
-    : synchronizationBits_(synchronizationBits.begin(), synchronizationBits.end()),
-      windowsPerBit_(0) {
-    validateParameters(parameters, sampleRateHz);
+    : synchronizationBits_(synchronizationBits.begin(), synchronizationBits.end()) {
+    validateSynchronizationParameters(parameters, sampleRateHz);
 
     if (synchronizationBits.empty()) {
         throw std::invalid_argument("Synchronization sequence must not be empty");
     }
 
     const auto hopSizeSamples = sampleCount(parameters.hopDurationSeconds, sampleRateHz);
-
     const auto samplesPerBit = sampleCount(parameters.bitDurationSeconds, sampleRateHz);
 
     windowsPerBit_ = static_cast<double>(samplesPerBit) / static_cast<double>(hopSizeSamples);
@@ -33,19 +45,24 @@ Synchronizer::Synchronizer(
     }
 }
 
+void Synchronizer::clearAlignment() {
+    isAligned_ = false;
+    frameStartWindow_ = 0;
+    nextBitWindow_ = 0;
+    refinementEndWindow_ = 0;
+    bitsRecovered_ = 0;
+    prefixQuality_ = 0;
+}
+
 void Synchronizer::finishFrame() {
     observations_.clear();
-    isAligned_ = false;
-    bitsRecovered_ = 0;
+    clearAlignment();
 }
 
 void Synchronizer::reset() {
     finishFrame();
 
-    frameStartWindow_ = 0;
-    nextBitWindow_ = 0;
-    refinementEndWindow_ = 0;
-    prefixQuality_ = 0;
+    previousWindow_.reset();
 }
 
 std::size_t Synchronizer::bitWindowOffset(std::size_t bitIndex) const {
@@ -83,14 +100,38 @@ void Synchronizer::alignFrame(
     std::size_t windowIndex,
     double quality
 ) {
-    prefixQuality_ = quality;
+    if (windowIndex < prefixOffsets_.back()) {
+        throw std::length_error("Synchronization window index is below the prefix offset");
+    }
 
-    frameStartWindow_ = windowIndex - prefixOffsets_.back();
-    nextBitWindow_ = frameStartWindow_ + bitWindowOffset(synchronizationBits_.size());
+    const auto frameStartWindow = windowIndex - prefixOffsets_.back();
+    const auto nextBitWindow = checkedAdd(
+        frameStartWindow,
+        bitWindowOffset(synchronizationBits_.size())
+    );
+
+    prefixQuality_ = quality;
+    frameStartWindow_ = frameStartWindow;
+    nextBitWindow_ = nextBitWindow;
 }
 
 std::optional<RecoveryEvent> Synchronizer::feed(const SignalObservation& observation) {
+    const bool discontinuity = previousWindow_
+        && (*previousWindow_ == std::numeric_limits<std::size_t>::max()
+            || observation.windowIndex != *previousWindow_ + 1);
+    const bool wasAligned = isAligned_;
+
+    if (discontinuity) {
+        observations_.clear();
+        clearAlignment();
+    }
+
+    previousWindow_ = observation.windowIndex;
     observations_.push_back(observation);
+
+    if (discontinuity && wasAligned) {
+        return RecoveryEvent{.kind = RecoveryEventKind::SignalLost};
+    }
 
     if (observations_.size() > prefixOffsets_.back() + 1) {
         observations_.pop_front();
@@ -103,13 +144,13 @@ std::optional<RecoveryEvent> Synchronizer::feed(const SignalObservation& observa
             return std::nullopt;
         }
 
+        alignFrame(observation.windowIndex, *quality);
+
         isAligned_ = true;
         bitsRecovered_ = 0;
-
-        alignFrame(observation.windowIndex, *quality);
         refinementEndWindow_ = nextBitWindow_;
 
-        return RecoveryEvent{.kind = RecoveryEventKind::FrameStart};
+        return RecoveryEvent{.kind = RecoveryEventKind::SyncDetected};
     }
 
     // Prefer the strongest nearby prefix alignment before the first payload bit.
@@ -127,14 +168,17 @@ std::optional<RecoveryEvent> Synchronizer::feed(const SignalObservation& observa
     }
 
     if (!observation.isValid) {
-        isAligned_ = false;
+        clearAlignment();
 
         return RecoveryEvent{.kind = RecoveryEventKind::SignalLost};
     }
 
-    ++bitsRecovered_;
-    nextBitWindow_ =
-        frameStartWindow_ + bitWindowOffset(synchronizationBits_.size() + bitsRecovered_);
+    const auto bitsRecovered = checkedAdd(bitsRecovered_, 1);
+    const auto bitIndex = checkedAdd(synchronizationBits_.size(), bitsRecovered);
+    const auto nextBitWindow = checkedAdd(frameStartWindow_, bitWindowOffset(bitIndex));
+
+    bitsRecovered_ = bitsRecovered;
+    nextBitWindow_ = nextBitWindow;
 
     return RecoveryEvent{
         .kind = RecoveryEventKind::Bit,
