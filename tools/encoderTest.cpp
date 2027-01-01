@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <exception>
 #include <iostream>
+#include <iomanip>
 #include <string_view>
 #include <vector>
 
@@ -48,7 +49,11 @@ int main(
 
         tapefs::devsupport::printBytes(payload);
 
+        const auto checksum = tapefs::protocol::frameChecksum(payload);
+
         std::cout << "Payload: " << payload.size() << " bytes\n"
+                  << "CRC32: " << std::hex << std::setw(8) << std::setfill('0') << checksum
+                  << std::dec << std::setfill(' ') << "\n"
                   << "Audio duration: " << durationSeconds << " s\n";
 
         if (shouldExportWav) {

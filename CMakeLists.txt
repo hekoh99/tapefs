@@ -125,24 +125,10 @@ if(BUILD_TESTING)
         target_link_libraries(pipeline-test PRIVATE tapefs_dev_support)
         add_test(NAME integration COMMAND pipeline-test)
 
-        set(tapefsExperimentDir "${CMAKE_CURRENT_SOURCE_DIR}/../experiments" CACHE PATH
-            "Directory containing the Python experiment WAV recordings"
-        )
+        add_executable(variable-frame-test tests/integration/variableFrameTest.cpp)
+        target_link_libraries(variable-frame-test PRIVATE tapefs_dev_support)
+        add_test(NAME variable-frame COMMAND variable-frame-test)
 
-        foreach(recording encoded try2 try3)
-            set(recordingPath "${tapefsExperimentDir}/${recording}.wav")
 
-            if(EXISTS "${recordingPath}")
-                set(recordingMode --recording)
-
-                if(recording STREQUAL "try2")
-                    set(recordingMode --reject-recording)
-                endif()
-
-                add_test(NAME recording-${recording}
-                    COMMAND pipeline-test ${recordingMode} "${recordingPath}"
-                )
-            endif()
-        endforeach()
     endif()
 endif()

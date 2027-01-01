@@ -100,7 +100,6 @@ void requireRoundTrip(
     std::size_t chunkSizeSamples
 ) {
     tapefs::devsupport::FrameDecoder decoder{
-        payload.size(),
         sampleRateHz,
     };
 
@@ -127,7 +126,6 @@ void checkRecording(
     tapefs::devsupport::WavReader reader(path);
 
     tapefs::devsupport::FrameDecoder decoder{
-        helloPayload.size(),
         reader.sampleRateHz(),
     };
 
@@ -157,7 +155,7 @@ void checkRecording(
 void testEncoding() {
     const auto samples = tapefs::devsupport::encodePayload(helloPayload, sampleRateHz);
 
-    require(samples.size() == 1142400, "Python duration mismatch");
+    require(samples.size() == 1449600, "Frame duration mismatch");
 
     const auto isSilent = [](float sample) {
         return sample == 0;
@@ -181,7 +179,13 @@ void testEncoding() {
     // Keep the expected wire format independent of the encoder's constants.
     std::string expectedBits = "1010101010101010101010101101001110010001";
 
-    for (auto byte : helloPayload) {
+    const Bytes lengthBytes{0, 0, 0, 11};
+    const Bytes checksumBytes{0xc0, 0x8c, 0x07, 0x80};
+    Bytes expectedFrameBytes = lengthBytes;
+    expectedFrameBytes.insert(expectedFrameBytes.end(), helloPayload.begin(), helloPayload.end());
+    expectedFrameBytes.insert(expectedFrameBytes.end(), checksumBytes.begin(), checksumBytes.end());
+
+    for (auto byte : expectedFrameBytes) {
         for (int shift = 7; shift >= 0; --shift) {
             expectedBits += static_cast<char>('0' + ((byte >> shift) & 1));
         }
@@ -260,7 +264,6 @@ void testLeadingSilence() {
     );
 
     tapefs::devsupport::FrameDecoder decoder{
-        payload.size(),
         sampleRateHz,
     };
 
@@ -287,7 +290,6 @@ void testIncompleteFrame() {
     constexpr auto prefixSizeSamples = 40 * 4800;
     constexpr auto symbolSizeSamples = 4800;
     tapefs::devsupport::FrameDecoder decoder{
-        payload.size(),
         sampleRateHz,
     };
 
@@ -312,7 +314,7 @@ void testIncompleteFrame() {
     require(decoder.isReceiving(), "Incomplete frame state");
 
     // Completion requires neither the trailing silence nor an explicit EOF/flush.
-    const auto remainingBits = frame.subspan(prefixSizeSamples + symbolSizeSamples, 7 * 4800);
+    const auto remainingBits = frame.subspan(prefixSizeSamples + symbolSizeSamples, 71 * 4800);
     const auto completedFrames = decodeChunks(
         decoder,
         remainingBits,
@@ -355,7 +357,6 @@ void testRepeatedFrames() {
     };
 
     tapefs::devsupport::FrameDecoder decoder{
-        firstPayload.size(),
         sampleRateHz,
     };
 
@@ -402,7 +403,6 @@ void testInvalidSignals() {
     }
 
     tapefs::devsupport::FrameDecoder decoder{
-        11,
         sampleRateHz,
     };
 
@@ -426,7 +426,6 @@ void testInvalidSignals() {
     requireThrows(
         [] {
             const tapefs::devsupport::FrameDecoder decoder{
-                11,
                 7999,
             };
         },
@@ -436,7 +435,6 @@ void testInvalidSignals() {
     requireThrows(
         [] {
             const tapefs::devsupport::FrameDecoder decoder{
-                11,
                 0,
             };
         },
@@ -494,7 +492,6 @@ void testWav() {
 
     tapefs::devsupport::WavReader truncatedReader(path);
     tapefs::devsupport::FrameDecoder truncatedDecoder{
-        11,
         sampleRateHz,
     };
 

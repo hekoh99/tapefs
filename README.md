@@ -5,8 +5,8 @@ recovers them from playback. It provides a C++20 codec, streaming decoder,
 PortAudio device I/O, libsndfile-based WAV support, development tools, and automated tests.
 Filesystem operations are future work.
 
-The reference implementations are `../experiments/encode.py` and
-`../experiments/decode.py`.
+The earlier Python experiments use a legacy fixed-length frame format; their
+recordings are not compatible with the current length-and-CRC format.
 
 ## Build and test
 
@@ -68,16 +68,15 @@ is set for both CMake and IntelliSense.
 # Listen on the default input until Ctrl-C, displaying every recovered frame.
 ./build/decoder-test -s
 
-# Other payload sizes require an explicit receiver byte count.
+# Any supported payload length uses the same decoder command.
 ./build/encoder-test "TapeFS" --wav short.wav
-./build/decoder-test --wav short.wav --bytes 6
-./build/decoder-test -s --bytes 6
+./build/decoder-test --wav short.wav
 ```
 
-The encoder displays the bytes, payload size, and audio duration. The decoder
-prints hexadecimal bytes and valid UTF-8 text with control characters escaped.
-`--bytes` defaults to 11 and counts bytes, not characters; zero accepts an empty
-frame. For binary payloads, use `protocol::buildFrame()` followed by
+The encoder displays the bytes, payload length, CRC32, and audio duration. The
+decoder reads the length from each frame, validates its CRC32, and prints the
+recovered bytes and valid UTF-8 text with control characters escaped. Lengths
+count bytes, not characters; empty frames are supported. For binary payloads, use `protocol::buildFrame()` followed by
 `codec::modulate()`; shell arguments cannot contain embedded NULs.
 
 Exit codes are 0 for success, 1 for I/O or decoding failure, and 2 for invalid
@@ -96,18 +95,19 @@ Select the intended default input/output in system sound settings; live I/O uses
 | Binary 0 / 1 | 1,200 Hz / 2,400 Hz sine, amplitude 0.5 |
 | Preamble | `10` repeated 12 times |
 | Sync | `1101001110010001` |
+| Length | 4-byte unsigned big-endian payload length, at most 1 MiB |
 | Payload | Bytes in order, most significant bit first |
+| CRC32 | CRC-32/ISO-HDLC over length and payload, 4-byte big-endian |
 
-Each symbol restarts its sine phase, matching Python. An N-byte recording lasts
-`15 + 0.8*N` seconds including silence: 23.8 seconds for `hello world`. Encoding
-stores the full audio in memory.
+The wire format is `[Preamble][Sync Word][Length][Payload][CRC32]`. Each
+symbol restarts its sine phase. An N-byte recording lasts `21.4 + 0.8*N`
+seconds including silence. Encoding currently stores the full audio in memory.
+The previous fixed-length format has no length or CRC and is incompatible.
 
-The original format has **no length field, checksum, end marker, or error
-correction**. `protocol::FrameReceiver` takes the expected payload byte count,
-defaulting to 11. The caller passes the sample rate explicitly to Codec and
-Audio I/O. Sender and receiver must agree on
-length; a smaller count can produce an apparently complete, truncated frame.
-Undetected payload bit errors require an integrity check at a higher level.
+CRC-32/ISO-HDLC uses reflected polynomial `0xEDB88320`, initial value
+`0xFFFFFFFF`, and final XOR `0xFFFFFFFF`. The checksum covers the serialized
+four length bytes followed by the payload; it detects accidental corruption,
+not intentional tampering.
 
 The implementation follows [Architecture Design](docs/Architecture_Design.md),
 which is the architecture document available in this checkout.
@@ -126,7 +126,7 @@ unit tests link only their respective implementation module.
 The bit boundary uses `std::span<const std::uint8_t>` and
 `std::vector<std::uint8_t>`, with each element equal to 0 or 1:
 
-1. `protocol::buildFrame(payload)` produces prefix and payload bits, most significant bit first.
+1. `protocol::buildFrame(payload)` produces prefix, length, payload and checksum bits, most significant bit first.
 2. `codec::modulate(bits, sampleRateHz, parameters)` produces PCM and includes the configured silence.
 3. `codec::Demodulator::feed(samples)` retains PCM across chunks and returns
    `SignalObservation` values: hop index, signed tone score and validity.
@@ -134,12 +134,15 @@ The bit boundary uses `std::span<const std::uint8_t>` and
    and returns synchronization-detected, recovered-bit or signal-loss events.
    Observations must be in contiguous hop order; a discontinuity resets alignment. It ranks nearby prefix alignments before recovering bits.
 5. `protocol::FrameReceiver` begins reception on synchronization detection, assembles recovered
-   bits, aborts on signal loss, and returns a payload once its configured size is complete.
+   bits, validates the length and CRC, and returns a payload once the frame is complete.
    The caller then invokes `Synchronizer::finishFrame()` to resume prefix detection.
 
 `devsupport::FrameDecoder` is a thin development adapter for these steps. Its
-`feed()` returns completed frames once, `isReceiving()` delegates to Protocol,
-and `reset()` resets all three components. Callers can count the returned frames.
+`feed()` returns validated frames once; `takeErrors()` returns invalid-length,
+checksum-mismatch, and reception-timeout events. Loss of an active signal is
+reported as a timeout; call `finish()` at end-of-input to report a partial frame.
+Timeout detection advances with input samples; a caller that stops supplying audio
+must call `finish()` to report an unfinished frame. `reset()` resets all three components. Callers can count the returned frames.
 No combined decoder class exists in the Codec module.
 
 Protocol owns frame structure and the synchronization sequence. Codec owns
@@ -153,7 +156,7 @@ any samples or bits retained across calls.
 Signal analysis preserves Python's Hann windows, frequency bands, thresholds,
 and rounding at both 44.1 and 48 kHz. Timing is fixed at the configured symbol
 interval after local alignment refinement; adaptive tape-speed correction,
-new frame metadata, checksums and error correction remain future work.
+and error correction remain future work.
 
 WAV parsing, format validation and serialization use
 [libsndfile](https://libsndfile.github.io/libsndfile/api.html) in `tools/support`.
@@ -167,23 +170,15 @@ pipeline reports missing or incomplete frames instead of fabricating data.
 `tests/protocol` and `tests/codec` test modules independently.
 `tests/integration` tests the complete development pipeline and WAV support.
 
-Tests cover tone parameters and bit order, text and all byte values, fixed and
-variable chunks, single-sample chunks, unaligned silence, partial reception,
-completion without a trailing silence, repeated frames, invalid-symbol recovery,
-empty payloads, WAV round-trips, and malformed WAV rejection. Tests open no audio devices.
-
-When available at configure time, the experiment recordings add three tests:
-
-- `encoded.wav`: recover `hello world` at 48 kHz.
-- `try3.wav`: recover `hello world` from cassette playback at 44.1 kHz.
-- `try2.wav`: reject the recording, matching Python's failure to find the prefix.
-
-Set `-DtapefsExperimentDir=/path/to/experiments` to use another location.
-Missing recordings are skipped.
+Tests cover payload lengths of 1, 11, 100 and 1,024 bytes, empty payloads,
+UTF-8 and binary data, CRC and length corruption, incomplete frames, signal
+loss, fixed and variable chunks, leading silence, consecutive frames and WAV
+round-trips. Tests open no audio devices. Legacy Python experiment recordings
+are not registered as new-format regression tests.
 
 ## Coding style
 
-Follow [the coding style guide](docs/CODING_STYPE.md): PascalCase types, camelCase
+Follow [the coding style guide](docs/CODING_STYLE.md): PascalCase types, camelCase
 functions, variables and filenames, trailing underscores on class members,
 explicit namespace qualifications, control flow, and four-space indentation.
 Keep multi-argument object initializers on separate lines; trailing commas preserve their layout.
@@ -218,9 +213,7 @@ branches. Review names, decomposition, and comments against the guide as well.
 4. Run `./build/decoder-test -s` before starting playback. Expect 11 bytes,
    `68 65 6c 6c 6f 20 77 6f 72 6c 64`, and text `hello world`. Stop with Ctrl-C.
 5. For diagnosis, capture playback as mono PCM16 WAV at 44.1 or 48 kHz and run
-   `./build/decoder-test --wav playback.wav`. Compare the 11-byte experiment with
-   `python3 ../experiments/decode.py playback.wav`.
+   `./build/decoder-test --wav playback.wav`.
 
-For other messages, pass the UTF-8 byte count with `--bytes`. Keep the full
-preamble and payload in the capture. Adjust levels for unclear symbols;
+Keep the full preamble, length, payload and checksum in the capture. Adjust levels for unclear symbols;
 cassette speed drift, noise, clipping, and dropouts can prevent recovery.
