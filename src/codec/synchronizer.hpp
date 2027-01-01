@@ -43,9 +43,11 @@ public:
 private:
     void clearAlignment();
     std::size_t bitWindowOffset(std::size_t bitIndex) const;
+    std::size_t recoveredBitWindow(std::size_t bitIndex) const;
     std::optional<double> matchPrefix() const;
+    void trackClock(const SignalObservation& observation);
 
-    void alignFrame(
+    bool alignFrame(
         std::size_t windowIndex,
         double quality
     );
@@ -62,5 +64,11 @@ private:
     std::size_t refinementEndWindow_ = 0;
     std::size_t bitsRecovered_ = 0;
     double prefixQuality_ = 0;
+
+    double estimatedWindowsPerBit_ = 0;
+    double clockReferenceOffsetWindows_ = 0;
+    std::size_t clockReferenceBit_ = 0;
+    std::optional<std::size_t> previousTransitionBit_;
+    std::optional<SignalObservation> previousValidObservation_;
 };
 }

@@ -154,9 +154,15 @@ Audio input callback spans are valid only during the callback; components own
 any samples or bits retained across calls.
 
 Signal analysis preserves Python's Hann windows, frequency bands, thresholds,
-and rounding at both 44.1 and 48 kHz. Timing is fixed at the configured symbol
-interval after local alignment refinement; adaptive tape-speed correction,
-and error correction remain future work.
+and rounding at both 44.1 and 48 kHz. After the complete prefix matches, the
+synchronizer fits symbol period and phase from its known tone transitions.
+A bounded timing loop then tracks later transitions between confirmed valid
+tones, including runs of repeated bits, to keep decisions near symbol centers
+as cassette speed changes. Mixed transition windows are not accepted as bits;
+the existing tone-quality gates and full-prefix check still apply. Timing
+corrections are limited to 5% of the configured nominal period. Initial prefix
+acquisition still uses nominal timing; large speed offsets and actual dropouts
+can prevent recovery. Error correction remains future work.
 
 WAV parsing, format validation and serialization use
 [libsndfile](https://libsndfile.github.io/libsndfile/api.html) in `tools/support`.
@@ -175,6 +181,14 @@ UTF-8 and binary data, CRC and length corruption, incomplete frames, signal
 loss, fixed and variable chunks, leading silence, consecutive frames and WAV
 round-trips. Tests open no audio devices. Legacy Python experiment recordings
 are not registered as new-format regression tests.
+
+`cassette-speed` covers constant speed errors in both directions, changing
+speed, wow, hum, noise, damaged synchronization and invalid payload symbols.
+When `captured.wav` exists at configure time, `captured-recording` also checks
+that the same CRC-valid payload is recovered with fixed and variable chunks.
+It also resamples the capture to 48 kHz to exercise the live input sample rate.
+Set `-DtapefsCapturedWav=/path/to/captured.wav` to use another recording. The
+recording is not modified or embedded in the test executable.
 
 ## Coding style
 

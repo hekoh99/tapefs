@@ -129,6 +129,16 @@ if(BUILD_TESTING)
         target_link_libraries(variable-frame-test PRIVATE tapefs_dev_support)
         add_test(NAME variable-frame COMMAND variable-frame-test)
 
+        add_executable(cassette-test tests/integration/cassetteTest.cpp)
+        target_link_libraries(cassette-test PRIVATE tapefs_dev_support)
+        add_test(NAME cassette-speed COMMAND cassette-test)
 
+        set(tapefsCapturedWav "${CMAKE_CURRENT_SOURCE_DIR}/captured.wav" CACHE FILEPATH
+            "Optional cassette capture used for clock recovery regression testing"
+        )
+
+        if(EXISTS "${tapefsCapturedWav}")
+            add_test(NAME captured-recording COMMAND cassette-test "${tapefsCapturedWav}")
+        endif()
     endif()
 endif()
